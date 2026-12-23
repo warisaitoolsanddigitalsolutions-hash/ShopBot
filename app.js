@@ -67,7 +67,7 @@ async function startApp(authUser) {
   await refreshAll();
 }
 async function refreshAll() {
-  await Promise.all([loadRules(),loadProducts(),loadOrders(),loadSettings(),loadAnalytics()]);
+  await Promise.all([loadRules(),loadProducts(),loadOrders(),loadSettings(),loadAnalytics(),loadWhatsAppSettings()]);
 }
 async function loadRules() {
   const {data,error} = await supabase.from('auto_replies').select('*').eq('shop_id',shop.id).order('created_at');
@@ -92,6 +92,20 @@ $('rules').onclick = async e => {
   if(error)return alert(error.message); await loadRules();
 };
 
+async function loadWhatsAppSettings() {
+  $('waPhoneId').value = shop.whatsapp_phone_number_id || '';
+  $('waBusinessId').value = shop.whatsapp_business_account_id || '';
+  $('waDisplayNumber').value = shop.whatsapp_display_number || '';
+}
+$('saveWhatsApp').onclick = async () => {
+  const {data,error}=await supabase.from('shops').update({
+    whatsapp_phone_number_id:$('waPhoneId').value.trim() || null,
+    whatsapp_business_account_id:$('waBusinessId').value.trim() || null,
+    whatsapp_display_number:$('waDisplayNumber').value.trim() || null
+  }).eq('id',shop.id).select('*').single();
+  if(error) $('waStatus').textContent=error.message;
+  else { shop=data; $('waStatus').textContent='WhatsApp number details saved. Add webhook secrets in Supabase next.'; }
+};
 async function loadSettings() {
   const {data,error}=await supabase.from('shop_settings').select('welcome_message').eq('shop_id',shop.id).maybeSingle();
   if(error)throw error;
@@ -174,7 +188,7 @@ async function loadAnalytics() {
 function view(v) {
   document.querySelectorAll('.view').forEach(x=>x.classList.add('hidden'));$(v).classList.remove('hidden');
   document.querySelectorAll('[data-view]').forEach(a=>a.classList.toggle('active',a.dataset.view===v));
-  $('crumb').textContent=({overview:'Overview',auto:'Auto Replies',welcome:'Welcome Message',products:'Product Catalogue',orders:'Orders'})[v];
+  $('crumb').textContent=({overview:'Overview',auto:'Auto Replies',welcome:'Welcome Message',products:'Product Catalogue',orders:'Orders',whatsapp:'WhatsApp Setup'})[v];
   $('heading').textContent=v==='overview'?'Welcome, '+shop.name+' 👋':$('crumb').textContent;
   $('sidebar').classList.remove('open');
 }
