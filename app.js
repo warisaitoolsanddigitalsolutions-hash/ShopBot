@@ -25,7 +25,7 @@ $('authForm').onsubmit = async event => {
   const password = $('authPassword').value;
   try {
     if (signUpMode) {
-      const {data,error} = await supabase.auth.signUp({email,password});
+      const {data,error} = await supabase.auth.signUp({email,password,options:{emailRedirectTo:window.location.href}});
       if (error) throw error;
       if (!data.session) {
         $('authStatus').textContent = 'Account request created. Check your email to confirm, then sign in here.';
