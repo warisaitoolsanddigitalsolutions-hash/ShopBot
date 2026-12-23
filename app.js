@@ -1,1 +1,189 @@
-const $=id=>document.getElementById(id);const get=(k,d)=>{try{return JSON.parse(localStorage.getItem('shopbot_'+k))??d}catch{return d}};const put=(k,v)=>localStorage.setItem('shopbot_'+k,JSON.stringify(v));let rules=get('rules',[{k:'Price',v:'Please tell us which product you are interested in.'},{k:'Hi',v:'Assalam-o-Alaikum! Welcome to ShopBot Demo Store. How can we help?'},{k:'Timing',v:'Our shop timings are 10 AM to 9 PM.'}]);let products=get('products',[]),orders=get('orders',[]);const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function renderRules(){$('rules').innerHTML=rules.map((r,i)=>'<div class="rule"><b>'+esc(r.k)+'</b><span>'+esc(r.v)+'</span><button data-del="'+i+'">Delete</button></div>').join('')||'No keyword rules yet.';$('ruleCount').textContent=rules.length}function renderProducts(){$('productGrid').innerHTML=products.map((p,i)=>'<article class="product">'+(p.img?'<img src="'+esc(p.img)+'" alt="">':'<div style="height:100px;background:#eff8f1"></div>')+'<div><b>'+esc(p.name)+'</b><strong>'+esc(p.price)+'</strong><p>'+esc(p.desc)+'</p><button data-pdel="'+i+'">Remove</button></div></article>').join('');$('emptyProducts').classList.toggle('hidden',products.length>0)}function renderOrders(){$('orderBadge').textContent=orders.length;$('orderRows').textContent=orders.length?orders.map(o=>o.name+' — '+o.address).join(' | '):'No orders received yet. Live order capture is not connected.';$('orderCount').textContent=orders.length;$('recent').textContent=orders.length?orders.slice(-3).map(o=>o.name+' — '+o.address).join(' • '):'No orders yet. New orders will appear here.'}function view(v){document.querySelectorAll('.view').forEach(x=>x.classList.add('hidden'));$(v).classList.remove('hidden');document.querySelectorAll('[data-view]').forEach(a=>a.classList.toggle('active',a.dataset.view===v));$('crumb').textContent=({overview:'Overview',auto:'Auto Replies',welcome:'Welcome Message',products:'Product Catalogue',orders:'Orders'})[v];$('heading').textContent=v==='overview'?'Good morning, ShopBot Demo Store 👋':$('crumb').textContent;$('sidebar').classList.remove('open')}document.querySelectorAll('[data-view]').forEach(a=>a.onclick=e=>{e.preventDefault();view(a.dataset.view)});$('menu').onclick=()=>$('sidebar').classList.toggle('open');$('addRule').onclick=()=>$('ruleDialog').showModal();$('ruleForm').onsubmit=e=>{e.preventDefault();rules.push({k:$('keyword').value.trim(),v:$('reply').value.trim()});put('rules',rules);renderRules();$('ruleDialog').close();e.target.reset()};$('rules').onclick=e=>{if(e.target.dataset.del!==undefined){rules.splice(+e.target.dataset.del,1);put('rules',rules);renderRules()}};$('addProduct').onclick=()=>$('productDialog').showModal();$('productForm').onsubmit=e=>{e.preventDefault();products.push({name:$('pname').value,price:$('pprice').value,img:$('pimage').value,desc:$('pdesc').value});put('products',products);renderProducts();$('productDialog').close();e.target.reset()};$('productGrid').onclick=e=>{if(e.target.dataset.pdel!==undefined){products.splice(+e.target.dataset.pdel,1);put('products',products);renderProducts()}};$('saveWelcome').onclick=()=>{put('welcome',$('welcomeText').value);$('welcomeStatus').textContent='Saved in this browser preview.'};document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$ (b.dataset.close).close());$('chart').innerHTML=[18,10,12,20,30,48,65,42,55,75,61,90,67,48,72,94,62,50,70,45,30,22,15,9].map(n=>'<div class="bar" style="height:'+n+'%"></div>').join('');renderRules();renderProducts();renderOrders();
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+const SUPABASE_URL = 'https://yluuwhvoooieyakayzeu.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_oMSPcPywJugea5ag_NZVMg_qngGMtzD';
+const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+const $ = id => document.getElementById(id);
+let user = null, shop = null, rules = [], products = [], orders = [], signUpMode = false;
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const showError = (where, error) => { console.error(error); $(where).textContent = error?.message || 'Something went wrong. Please try again.'; };
+function setAuthMode(create) {
+  signUpMode = create;
+  $('authTitle').textContent = create ? 'Create your ShopBot account' : 'Welcome back';
+  $('authSubmit').textContent = create ? 'Create account' : 'Sign in';
+  $('authToggle').textContent = create ? 'Already have an account? Sign in' : 'Create a new account';
+  $('authPassword').autocomplete = create ? 'new-password' : 'current-password';
+  $('authStatus').textContent = '';
+}
+$('authToggle').onclick = () => setAuthMode(!signUpMode);
+$('authForm').onsubmit = async event => {
+  event.preventDefault();
+  $('authSubmit').disabled = true;
+  $('authStatus').textContent = 'Please wait...';
+  const email = $('authEmail').value.trim();
+  const password = $('authPassword').value;
+  try {
+    if (signUpMode) {
+      const {data,error} = await supabase.auth.signUp({email,password});
+      if (error) throw error;
+      if (!data.session) {
+        $('authStatus').textContent = 'Account request created. Check your email to confirm, then sign in here.';
+        setAuthMode(false);
+      } else {
+        await startApp(data.session.user);
+      }
+    } else {
+      const {data,error} = await supabase.auth.signInWithPassword({email,password});
+      if (error) throw error;
+      await startApp(data.user);
+    }
+  } catch(error) { showError('authStatus',error); }
+  finally { $('authSubmit').disabled = false; }
+};
+
+async function ensureShop() {
+  const {data,error} = await supabase.from('shops').select('*').eq('owner_id',user.id).limit(1).maybeSingle();
+  if (error) throw error;
+  if (data) shop = data;
+  else {
+    const suggested = (user.email?.split('@')[0] || 'My Shop').replace(/[._-]+/g,' ').slice(0,100);
+    const {data:created,error:createError} = await supabase.from('shops').insert({owner_id:user.id,name:suggested}).select('*').single();
+    if (createError) throw createError;
+    shop = created;
+  }
+  const {error:settingsError} = await supabase.from('shop_settings').upsert({shop_id:shop.id},{onConflict:'shop_id',ignoreDuplicates:true});
+  if (settingsError) throw settingsError;
+}
+
+async function startApp(authUser) {
+  user = authUser;
+  await ensureShop();
+  $('authGate').classList.add('hidden');
+  $('appLayout').classList.remove('hidden');
+  $('shopNameLabel').textContent = shop.name;
+  $('userEmailLabel').textContent = user.email || 'Signed in';
+  $('heading').textContent = 'Welcome, ' + shop.name + ' 👋';
+  await refreshAll();
+}
+async function refreshAll() {
+  await Promise.all([loadRules(),loadProducts(),loadOrders(),loadSettings(),loadAnalytics()]);
+}
+async function loadRules() {
+  const {data,error} = await supabase.from('auto_replies').select('*').eq('shop_id',shop.id).order('created_at');
+  if (error) throw error;
+  rules = data || []; renderRules();
+}
+function renderRules() {
+  $('rules').innerHTML = rules.map(r=>'<div class="rule"><b>'+esc(r.keyword)+'</b><span>'+esc(r.reply_text)+'</span><button data-del-rule="'+r.id+'">Delete</button></div>').join('') || 'No keyword rules yet. Add your first rule.';
+  $('ruleCount').textContent = rules.length;
+}
+$('addRule').onclick = () => $('ruleDialog').showModal();
+$('ruleForm').onsubmit = async e => {
+  e.preventDefault();
+  const {error} = await supabase.from('auto_replies').insert({shop_id:shop.id,keyword:$('keyword').value.trim(),reply_text:$('reply').value.trim()});
+  if (error) return alert(error.message);
+  e.target.reset(); $('ruleDialog').close(); await loadRules();
+};
+$('rules').onclick = async e => {
+  const id=e.target.dataset.delRule; if(!id)return;
+  if(!confirm('Delete this auto-reply rule?'))return;
+  const {error}=await supabase.from('auto_replies').delete().eq('id',id).eq('shop_id',shop.id);
+  if(error)return alert(error.message); await loadRules();
+};
+
+async function loadSettings() {
+  const {data,error}=await supabase.from('shop_settings').select('welcome_message').eq('shop_id',shop.id).maybeSingle();
+  if(error)throw error;
+  $('welcomeText').value=data?.welcome_message || 'Assalam-o-Alaikum! Welcome. How can we help you?';
+}
+$('saveWelcome').onclick = async () => {
+  const {error}=await supabase.from('shop_settings').upsert({shop_id:shop.id,welcome_message:$('welcomeText').value.trim()},{onConflict:'shop_id'});
+  $('welcomeStatus').textContent=error?error.message:'Welcome message saved securely.';
+};
+
+async function loadProducts() {
+  const {data,error}=await supabase.from('products').select('*').eq('shop_id',shop.id).order('created_at',{ascending:false});
+  if(error)throw error;
+  products=data||[]; await renderProducts();
+}
+async function renderProducts() {
+  $('emptyProducts').classList.toggle('hidden',products.length>0);
+  $('productGrid').innerHTML=products.map(p=>'<article class="product"><div class="product-photo" id="photo-'+p.id+'">📦</div><div><b>'+esc(p.name)+'</b><strong>'+esc(p.currency)+' '+esc(p.price)+'</strong><p>'+esc(p.description)+'</p><button data-pdel="'+p.id+'">Remove</button></div></article>').join('');
+  await Promise.all(products.filter(p=>p.image_path).map(async p=>{
+    const {data,error}=await supabase.storage.from('product-images').createSignedUrl(p.image_path,3600);
+    const holder=$('photo-'+p.id);
+    if(!error && holder && data?.signedUrl) holder.innerHTML='<img src="'+esc(data.signedUrl)+'" alt="'+esc(p.name)+'">';
+  }));
+}
+$('addProduct').onclick=()=>$('productDialog').showModal();
+$('productForm').onsubmit=async e=>{
+  e.preventDefault(); const file=$('pimage').files[0]; let image_path=null;
+  try {
+    if(file) {
+      if(!file.type.startsWith('image/')) throw new Error('Please choose an image file.');
+      if(file.size>5*1024*1024) throw new Error('Image must be 5 MB or smaller.');
+      const ext=(file.name.split('.').pop()||'jpg').replace(/[^a-z0-9]/gi,'').toLowerCase();
+      image_path=shop.id+'/'+crypto.randomUUID()+'.'+ext;
+      const {error:uploadError}=await supabase.storage.from('product-images').upload(image_path,file,{contentType:file.type,upsert:false});
+      if(uploadError)throw uploadError;
+    }
+    const {error}=await supabase.from('products').insert({shop_id:shop.id,name:$('pname').value.trim(),price:Number($('pprice').value),currency:$('pcurrency').value,description:$('pdesc').value.trim(),image_path});
+    if(error) {
+      if(image_path) await supabase.storage.from('product-images').remove([image_path]);
+      throw error;
+    }
+    e.target.reset();$('productDialog').close();await loadProducts();
+  } catch(error) { alert(error.message||'Could not save product.'); }
+};
+$('productGrid').onclick=async e=>{
+  const id=e.target.dataset.pdel;if(!id)return;
+  if(!confirm('Remove this product?'))return;
+  const product=products.find(p=>p.id===id);
+  const {error}=await supabase.from('products').delete().eq('id',id).eq('shop_id',shop.id);
+  if(error)return alert(error.message);
+  if(product?.image_path) await supabase.storage.from('product-images').remove([product.image_path]);
+  await loadProducts();
+};
+
+async function loadOrders() {
+  const {data,error}=await supabase.from('orders').select('*').eq('shop_id',shop.id).order('created_at',{ascending:false}).limit(100);
+  if(error)throw error;
+  orders=data||[]; renderOrders();
+}
+function renderOrders() {
+  $('orderBadge').textContent=orders.length;$('orderCount').textContent=orders.length;
+  $('recent').textContent=orders.length?orders.slice(0,3).map(o=>o.customer_name+' — '+o.status).join(' • '):'No orders yet. Live order capture will appear after WhatsApp webhook setup.';
+  $('orderRows').innerHTML=orders.length?orders.map(o=>'<div class="order-row"><div><b>'+esc(o.customer_name)+'</b><small>'+esc(o.customer_address||'Address not provided')+' · '+new Date(o.created_at).toLocaleString()+'</small><small>'+esc(JSON.stringify(o.order_details))+'</small></div><select data-order="'+o.id+'">'+['new','confirmed','preparing','completed','cancelled'].map(s=>'<option '+(o.status===s?'selected':'')+'>'+s+'</option>').join('')+'</select></div>').join(''):'No orders received yet. Orders will show here after WhatsApp is connected.';
+}
+$('orderRows').onchange=async e=>{
+  const id=e.target.dataset.order;if(!id)return;
+  const {error}=await supabase.from('orders').update({status:e.target.value}).eq('id',id).eq('shop_id',shop.id);
+  if(error)alert(error.message);else await loadOrders();
+};
+
+async function loadAnalytics() {
+  const {data,error}=await supabase.from('message_events').select('created_at').eq('shop_id',shop.id).gte('created_at',new Date(Date.now()-24*3600*1000).toISOString()).limit(1000);
+  if(error)throw error;
+  const events=data||[];$('messages').textContent=events.length;
+  const hours=Array(24).fill(0);
+  events.forEach(e=>hours[new Date(e.created_at).getHours()]++);
+  const max=Math.max(1,...hours);
+  $('chart').innerHTML=hours.map(n=>'<div class="bar" title="'+n+' message(s)" style="height:'+Math.max(3,n/max*100)+'%"></div>').join('');
+}
+function view(v) {
+  document.querySelectorAll('.view').forEach(x=>x.classList.add('hidden'));$(v).classList.remove('hidden');
+  document.querySelectorAll('[data-view]').forEach(a=>a.classList.toggle('active',a.dataset.view===v));
+  $('crumb').textContent=({overview:'Overview',auto:'Auto Replies',welcome:'Welcome Message',products:'Product Catalogue',orders:'Orders'})[v];
+  $('heading').textContent=v==='overview'?'Welcome, '+shop.name+' 👋':$('crumb').textContent;
+  $('sidebar').classList.remove('open');
+}
+document.querySelectorAll('[data-view]').forEach(a=>a.onclick=e=>{e.preventDefault();view(a.dataset.view)});
+$('menu').onclick=()=>$('sidebar').classList.toggle('open');
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
+$('signOut').onclick=async()=>{await supabase.auth.signOut();user=null;shop=null;$('appLayout').classList.add('hidden');$('authGate').classList.remove('hidden');$('authPassword').value='';setAuthMode(false)};
+supabase.auth.onAuthStateChange((_event,session)=>{
+  if(!session && user){user=null;shop=null;$('appLayout').classList.add('hidden');$('authGate').classList.remove('hidden');}
+});
+const {data:{session}}=await supabase.auth.getSession();
+if(session) { try { await startApp(session.user); } catch(error) { $('authGate').classList.remove('hidden'); showError('authStatus',error); } }
