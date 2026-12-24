@@ -192,7 +192,7 @@ function view(v) {
   $('heading').textContent=v==='overview'?'Welcome, '+shop.name+' 👋':$('crumb').textContent;
   $('sidebar').classList.remove('open');
 }
-document.querySelectorAll('[data-view]').forEach(a=>a.onclick=e=>{e.preventDefault();view(a.dataset.view)});
+$('sidebar').addEventListener('click',e=>{const item=e.target.closest('[data-view]');if(!item)return;e.preventDefault();view(item.dataset.view)});
 $('menu').onclick=()=>$('sidebar').classList.toggle('open');
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
 $('signOut').onclick=async()=>{await supabase.auth.signOut();user=null;shop=null;$('appLayout').classList.add('hidden');$('authGate').classList.remove('hidden');$('authPassword').value='';setAuthMode(false)};
