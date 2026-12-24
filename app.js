@@ -104,7 +104,7 @@ $('saveWhatsApp').onclick = async () => {
     whatsapp_display_number:$('waDisplayNumber').value.trim() || null
   }).eq('id',shop.id).select('*').single();
   if(error) $('waStatus').textContent=error.message;
-  else { shop=data; $('waStatus').textContent='WhatsApp number details saved. Add webhook secrets in Supabase next.'; }
+  else { shop=data; $('waStatus').textContent='WhatsApp number details saved. Supabase webhook secrets were confirmed as configured. Live WhatsApp API connection is not verified by saving these IDs; production delivery also depends on Meta app and number setup.'; }
 };
 async function loadSettings() {
   const {data,error}=await supabase.from('shop_settings').select('welcome_message').eq('shop_id',shop.id).maybeSingle();
