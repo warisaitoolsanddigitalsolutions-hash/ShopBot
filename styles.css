@@ -3,3 +3,6 @@
 
 /* Mobile menu toggle: keep the hamburger icon clearly visible */
 @media(max-width:620px){header button#menu{display:inline-flex;align-items:center;justify-content:center;width:42px;height:40px;flex:0 0 42px;padding:0;color:#173c25!important;background:#e9f8ed!important;border:1px solid #b7ddc1!important;border-radius:9px;font-size:25px;font-weight:800;line-height:1;opacity:1;visibility:visible;cursor:pointer}header button#menu:focus-visible{outline:3px solid #16a34a;outline-offset:2px}}
+
+/* Draw the mobile hamburger with solid dark bars (not a font glyph) */
+@media(max-width:620px){header button#menu{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:42px!important;height:40px!important;flex:0 0 42px!important;padding:0!important;background:#e9f8ed!important;border:1px solid #b7ddc1!important;border-radius:9px!important;color:#173c25!important;opacity:1!important;visibility:visible!important}.menu-bars{display:flex!important;width:22px!important;height:18px!important;flex-direction:column!important;justify-content:space-between!important}.menu-bars i{display:block!important;width:22px!important;height:3px!important;min-height:3px!important;background:#173c25!important;border-radius:3px!important;opacity:1!important}}
